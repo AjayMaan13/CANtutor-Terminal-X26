@@ -1,0 +1,270 @@
+{
+ "development": [
+  [
+   "kill the dead air",
+   "remove the pauses"
+  ],
+  [
+   "stop me saying um so much",
+   "remove my ums and uhs"
+  ],
+  [
+   "could you write out my words on the video",
+   "add captions"
+  ],
+  [
+   "I need it upright for my phone",
+   "make it vertical"
+  ],
+  [
+   "revert",
+   "undo that last change"
+  ],
+  [
+   "the jumps between shots are harsh",
+   "smooth out the jump cuts"
+  ],
+  [
+   "prepare the file for youtube",
+   "export for youtube"
+  ],
+  [
+   "that's too aggressive, let it breathe",
+   "keep the natural pauses"
+  ],
+  [
+   "go in tighter on my face now",
+   "zoom here"
+  ],
+  [
+   "hashtags please",
+   "write the post"
+  ],
+  [
+   "lose the subtitles",
+   "remove the captions"
+  ],
+  [
+   "speed the edit up a notch",
+   "make it faster"
+  ],
+  [
+   "order me a pizza",
+   null
+  ],
+  [
+   "what's the weather tomorrow",
+   null
+  ],
+  [
+   "play some music",
+   null
+  ],
+  [
+   "email this to my boss",
+   null
+  ],
+  [
+   "how old are you",
+   null
+  ],
+  [
+   "add a drum solo",
+   null
+  ]
+ ],
+ "test": [
+  [
+   "trim all the silent bits",
+   "remove the pauses"
+  ],
+  [
+   "there are long quiet stretches, fix them",
+   "remove the pauses"
+  ],
+  [
+   "nobody wants to watch me think, skip the waits",
+   "remove the pauses"
+  ],
+  [
+   "scrub out the ums",
+   "remove my ums and uhs"
+  ],
+  [
+   "I hesitate a lot, can you cut those noises",
+   "remove my ums and uhs"
+  ],
+  [
+   "neaten this recording for me",
+   "clean it up"
+  ],
+  [
+   "sort out the rough edges",
+   "clean it up"
+  ],
+  [
+   "can we have text at the bottom of what's said",
+   "add captions"
+  ],
+  [
+   "people watch muted, so write it out",
+   "add captions"
+  ],
+  [
+   "I don't want words over the video anymore",
+   "remove the captions"
+  ],
+  [
+   "strip the on screen text",
+   "remove the captions"
+  ],
+  [
+   "switch the lettering to yellow",
+   "make the captions yellow"
+  ],
+  [
+   "could the words be in yellow",
+   "make the captions yellow"
+  ],
+  [
+   "those letters are huge, scale them back",
+   "make the captions smaller"
+  ],
+  [
+   "the subtitles take up too much room",
+   "make the captions smaller"
+  ],
+  [
+   "I want it tall for stories",
+   "make it vertical"
+  ],
+  [
+   "reshape it for mobile viewing",
+   "make it vertical"
+  ],
+  [
+   "give it equal sides",
+   "make it square"
+  ],
+  [
+   "a 1:1 crop please",
+   "make it square"
+  ],
+  [
+   "put it back to a wide picture",
+   "make it landscape"
+  ],
+  [
+   "16:9 for the television",
+   "make it landscape"
+  ],
+  [
+   "I need something to upload to tiktok",
+   "export for tiktok"
+  ],
+  [
+   "tiktok render now",
+   "export for tiktok"
+  ],
+  [
+   "make me the file for my youtube channel",
+   "export for youtube"
+  ],
+  [
+   "this is going on my instagram",
+   "export for reels"
+  ],
+  [
+   "I'm happy, produce the finished thing",
+   "export it"
+  ],
+  [
+   "spit out the final file",
+   "export it"
+  ],
+  [
+   "oops, reverse that",
+   "undo that last change"
+  ],
+  [
+   "I preferred it before",
+   "undo that last change"
+  ],
+  [
+   "actually restore what I just undid",
+   "redo"
+  ],
+  [
+   "the picture jerks at every edit, ease it",
+   "smooth out the jump cuts"
+  ],
+  [
+   "fade gently between shots",
+   "smooth out the jump cuts"
+  ],
+  [
+   "cut straight from shot to shot",
+   "use hard cuts"
+  ],
+  [
+   "get rid of the fades",
+   "use hard cuts"
+  ],
+  [
+   "this feels sluggish, move it along",
+   "make it faster"
+  ],
+  [
+   "more energy in the timing",
+   "make it faster"
+  ],
+  [
+   "you've made me sound breathless",
+   "keep the natural pauses"
+  ],
+  [
+   "ease off on the trimming",
+   "keep the natural pauses"
+  ],
+  [
+   "close up on this bit",
+   "zoom here"
+  ],
+  [
+   "magnify right now",
+   "zoom here"
+  ],
+  [
+   "slice the video at the playhead",
+   "cut here"
+  ],
+  [
+   "break it in two at this spot",
+   "cut here"
+  ],
+  [
+   "it's boring to look at, add some motion",
+   "make it more dynamic"
+  ],
+  [
+   "write me something to post alongside it",
+   "write the post"
+  ],
+  [
+   "I need a description with tags",
+   "write the post"
+  ]
+ ],
+ "out_of_scope": [
+  "book a flight to Delhi",
+  "what time is it",
+  "add background music",
+  "translate this into French",
+  "remove the person behind me",
+  "make my voice deeper",
+  "upload it to my drive",
+  "tell me a joke",
+  "change the background to a beach",
+  "fix the colour grading"
+ ]
+}

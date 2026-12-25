@@ -32,7 +32,7 @@ from starlette.datastructures import Headers
 from starlette.websockets import WebSocketClose
 
 from cut import commands as cmds
-from cut import config, guard, intent, library, media, models, orchestrate, progress, style, transcribe  # noqa: F401  (orchestrate adds commands)
+from cut import config, guard, intent, intent_fallback, library, media, models, orchestrate, progress, style, transcribe  # noqa: F401  (orchestrate adds commands)
 from cut.commands import CommandError, Ctx, NothingToDo, live
 from cut.project import Project, new_id, store
 from cut.timeline import compute_plan, refine_words, sentences
@@ -568,6 +568,18 @@ def cancel_export():
     return {"ok": True}
 
 
+def _suggestion(text: str) -> str | None:
+    """With CUT_INTENT_FALLBACK=1, what an unrecognised request might have meant. Never runs it."""
+    if not config.INTENT_FALLBACK or not text:
+        return None
+    try:
+        command = intent_fallback.suggest(text)
+    except Exception as exc:
+        log.warning("intent fallback unavailable (%s)", type(exc).__name__)
+        return None
+    return command if command and intent.parse(command).ok else None
+
+
 @app.post("/api/say")
 def say(body: dict = Body(...)):
     """Run what the user asked for, in their words. Compound requests are one undo step."""
@@ -581,11 +593,14 @@ def say(body: dict = Body(...)):
                 "compound": plan.compound}
     if not plan.ok:
         msg = _not_understood(plan, text)
+        suggestion = None if plan.steps or source == "hook" else _suggestion(text)
+        if suggestion:
+            msg += f" Did you mean “{suggestion}”?"
         log.info("[say] rejected: %s", msg)
         if source != "hook":  # the hook hands what Cut! can't do to the VoiceOS agent instead
             push_event(msg, "say", ok=False, heard=text, source=source)
         return JSONResponse({"ok": False, "heard": text, "error": msg, "understood": [s.label for s in plan.steps],
-                             "unknown": plan.unknown}, status_code=400)
+                             "unknown": plan.unknown, "suggestion": suggestion}, status_code=400)
     # A sentence can export or download too, so it counts against the same limit as those routes.
     if any(s.name in guard.HEAVY_COMMANDS for s in plan.steps) \
             and not guard.limiter.hit("heavy:say", config.RATE_LIMIT_HEAVY_PER_MIN, 60):
