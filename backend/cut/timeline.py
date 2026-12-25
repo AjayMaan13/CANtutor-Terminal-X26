@@ -202,6 +202,15 @@ def _alternate_framing(pieces: list[dict]) -> None:
             p["zoom"] = PUNCH
 
 
+def _paint(mids: list[float], spans: list[tuple], default: float) -> list[float]:
+    """One value per sorted midpoint. Later spans win, as later edits override earlier ones."""
+    values = [default] * len(mids)
+    for lo, hi, value in spans:
+        i, j = bisect.bisect_left(mids, lo), bisect.bisect_right(mids, hi)
+        values[i:j] = [float(value)] * (j - i)
+    return values
+
+
 def compute_plan(el: dict, words: list[dict] | None = None) -> dict:
     words = words or []
     duration = float(el["duration"])
@@ -234,34 +243,36 @@ def compute_plan(el: dict, words: list[dict] | None = None) -> dict:
     def clip_index(t: float) -> int:
         return bisect.bisect_right(splits, t + EPS)
 
+    segments: list[Range] = []
+    for a, b in ordered:
+        inner = bounds_sorted[bisect.bisect_right(bounds_sorted, a + EPS):bisect.bisect_left(bounds_sorted, b - EPS)]
+        cuts = [a, *inner, b]
+        segments += [[s, e] for s, e in zip(cuts, cuts[1:]) if e - s >= MIN_PIECE]
+
+    # Look up rate and zoom by midpoint once, instead of rescanning every edit for every piece.
+    by_time = sorted(range(len(segments)), key=lambda i: sum(segments[i]))
+    mids = [sum(segments[i]) / 2 for i in by_time]
+    rates = _paint(mids, [(e["start"] - EPS, e["end"] + EPS, e["rate"]) for e in _latest(edits, "slowmo")], 1.0)
+    zooms = _paint(mids, [(e["at"] - EPS, e["at"] + e["duration"] + EPS, e["scale"])
+                          for e in _latest(edits, "zoom")], 1.0)
+    place = {i: n for n, i in enumerate(by_time)}
+
     pieces: list[dict] = []
     out_t = 0.0
-    for a, b in ordered:
-        cuts = [a] + [x for x in bounds_sorted if a + EPS < x < b - EPS] + [b]
-        for s, e in zip(cuts, cuts[1:]):
-            if e - s < MIN_PIECE:
-                continue
-            mid = (s + e) / 2
-            rate = 1.0
-            for sm in _latest(edits, "slowmo"):
-                if sm["start"] - EPS <= mid <= sm["end"] + EPS:
-                    rate = float(sm["rate"])
-            zoom = 1.0
-            for z in _latest(edits, "zoom"):
-                if z["at"] - EPS <= mid <= z["at"] + z["duration"] + EPS:
-                    zoom = float(z["scale"])
-            length = (e - s) / rate
-            pieces.append({
-                "index": len(pieces),
-                "src_start": round(s, 3),
-                "src_end": round(e, 3),
-                "rate": rate,
-                "zoom": zoom,
-                "out_start": round(out_t, 3),
-                "out_end": round(out_t + length, 3),
-                "clip": clip_index(mid),
-            })
-            out_t += length
+    for i, (s, e) in enumerate(segments):
+        rate, zoom = rates[place[i]], zooms[place[i]]
+        length = (e - s) / rate
+        pieces.append({
+            "index": i,
+            "src_start": round(s, 3),
+            "src_end": round(e, 3),
+            "rate": rate,
+            "zoom": zoom,
+            "out_start": round(out_t, 3),
+            "out_end": round(out_t + length, 3),
+            "clip": clip_index((s + e) / 2),
+        })
+        out_t += length
 
     if el.get("transitions", "cut") == "smooth":
         _alternate_framing(pieces)
@@ -296,10 +307,20 @@ def out_to_src(plan: dict, o: float) -> float | None:
     return pieces[-1]["src_end"]
 
 
-def map_src_range(plan: dict, a: float, b: float) -> list[Range]:
+def _source_index(pieces: list[dict]) -> tuple[list[float], list[float], list[dict]]:
+    """Pieces never overlap in the source, so sorted by start their ends are sorted too."""
+    ordered = sorted(pieces, key=lambda p: p["src_start"])
+    return [p["src_start"] for p in ordered], [p["src_end"] for p in ordered], ordered
+
+
+def map_src_range(plan: dict, a: float, b: float, index: tuple | None = None) -> list[Range]:
     """Output-time intervals covered by the source range [a, b], merged where contiguous."""
     spans: list[Range] = []
-    for p in plan["pieces"]:
+    pieces = plan["pieces"]
+    if index:
+        starts, ends, ordered = index
+        pieces = ordered[bisect.bisect_right(ends, a):bisect.bisect_left(starts, b)]
+    for p in pieces:
         lo, hi = max(a, p["src_start"]), min(b, p["src_end"])
         if hi - lo > EPS:
             spans.append([
@@ -323,14 +344,18 @@ def caption_events(el: dict, words: list[dict], plan: dict) -> list[dict]:
     color = style.get("color", "#FFFFFF")
     highlight = style.get("highlight", "#FFD400")
     events: list[dict] = []
+    index = _source_index(plan["pieces"])
+    removed = plan.get("removed", [])
+    removed_starts, removed_ends = [a for a, _ in removed], [b for _, b in removed]
 
     if style.get("auto") and words:
         punch = set(style.get("punchlines") or [])
         timed = []
         for i, w in enumerate(words):
-            spans = map_src_range(plan, w["start"], w["end"])
+            spans = map_src_range(plan, w["start"], w["end"], index)
             length = w["end"] - w["start"]
-            cut = sum(max(0.0, min(b, w["end"]) - max(a, w["start"])) for a, b in plan.get("removed", []))
+            near = removed[bisect.bisect_right(removed_ends, w["start"]):bisect.bisect_left(removed_starts, w["end"])]
+            cut = sum(max(0.0, min(b, w["end"]) - max(a, w["start"])) for a, b in near)
             # A word that was (mostly) cut, like a removed "uh", leaves a sliver at the join: no caption.
             if spans and length - cut >= max(0.04, 0.5 * length):
                 timed.append((spans[0][0], spans[0][1], i))
@@ -374,7 +399,7 @@ def caption_events(el: dict, words: list[dict], plan: dict) -> list[dict]:
                 cur["out_end"] = round(max(cur["out_start"] + 0.04, nxt["out_start"]), 3)
 
     for e in _latest(el.get("edits", []), "caption"):
-        for a, b in map_src_range(plan, e["start"], e["end"]):
+        for a, b in map_src_range(plan, e["start"], e["end"], index):
             events.append({
                 "id": e["id"],
                 "kind": "manual",
