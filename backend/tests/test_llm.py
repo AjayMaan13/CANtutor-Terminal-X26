@@ -51,3 +51,43 @@ def test_without_a_key_nothing_is_sent(monkeypatch):
     monkeypatch.setattr(config, "LLM", "local")
     monkeypatch.setattr(llm.httpx, "post", lambda *a, **k: (_ for _ in ()).throw(AssertionError("sent")))
     assert llm.find_sentence("it's free", SENTS) == (2, "keyword")
+
+
+def _count_calls(monkeypatch, reply=_Reply):
+    calls = []
+    monkeypatch.setattr(config, "LLM", "backboard")
+    monkeypatch.setattr(config, "BACKBOARD_API_KEY", "bb-test")
+    monkeypatch.setattr(llm.httpx, "post", lambda *a, **k: calls.append(1) or reply())
+    return calls
+
+
+def test_asking_the_same_thing_again_makes_no_call_and_spends_no_budget(monkeypatch):
+    calls, spent = _count_calls(monkeypatch), []
+    monkeypatch.setattr(llm.guard, "spend", lambda kind: spent.append(kind))
+    for _ in range(3):
+        assert llm.find_sentence("the part about the price", SENTS) == (2, "llm")
+    assert len(calls) == 1 and spent == ["llm"]
+    llm.find_sentence("the introduction", SENTS)  # a different question is a new call
+    assert len(calls) == 2
+
+
+def test_a_changed_answer_in_the_callers_hands_does_not_change_the_cache(monkeypatch):
+    _count_calls(monkeypatch)
+    llm.ask_json("sys", "q")["sentence"] = 99
+    assert llm.ask_json("sys", "q") == {"sentence": 2}
+
+
+def test_a_failed_call_is_not_remembered(monkeypatch):
+    def down():
+        raise llm.httpx.ConnectError("offline")
+    calls = _count_calls(monkeypatch, down)
+    assert llm.ask_json("sys", "q") is None and llm.ask_json("sys", "q") is None
+    assert len(calls) == 2
+
+
+def test_the_cache_stays_small(monkeypatch):
+    calls = _count_calls(monkeypatch)
+    monkeypatch.setattr(llm, "CACHE_SIZE", 2)
+    for question in ("a", "b", "c", "a"):  # "a" is the oldest, so asking "c" drops it
+        llm.ask_json("sys", question)
+    assert len(calls) == 4
