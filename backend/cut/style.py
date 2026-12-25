@@ -17,7 +17,7 @@ import time
 
 import httpx
 
-from . import config
+from . import config, guard
 
 log = logging.getLogger("cut.style")
 STYLE_FILE = config.DATA_DIR / "styles.json"
@@ -133,6 +133,10 @@ def observe(transcript: str, tools: list[dict]) -> dict:
 def _remember(note: str) -> None:
     """Best-effort Backboard memory write, off the request path. Only if the user chose Backboard."""
     if config.LLM != "backboard" or not config.BACKBOARD_API_KEY:
+        return
+    blocked = guard.spend("memory")
+    if blocked:
+        log.info("Backboard memory write skipped: %s", blocked)
         return
 
     def run():

@@ -12,7 +12,7 @@ import { connect } from "node:net";
 import { homedir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { API_URL } from "./backend.ts";
+import { API_URL, authHeaders } from "./backend.ts";
 
 export const WEB_URL = (process.env.CUT_WEB_URL || "http://localhost:3000").replace(/\/+$/, "");
 
@@ -51,7 +51,7 @@ const localUrl = (port: number) => `http://localhost:${port}`;
 
 async function fetchQuietly(url: string, timeoutMs: number, headers?: Record<string, string>): Promise<Response | null> {
   try {
-    return await fetch(url, { headers, signal: AbortSignal.timeout(timeoutMs) });
+    return await fetch(url, { headers: { ...authHeaders(), ...headers }, signal: AbortSignal.timeout(timeoutMs) });
   } catch {
     return null;
   }
@@ -189,7 +189,7 @@ async function doOpen(): Promise<Studio> {
     if (!existsSync(python)) {
       throw new Error(`Cut! isn't set up in ${root}. Run scripts/dev.sh once, or set the project folder in Configure.`);
     }
-    start("backend", python, ["-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", api.port || "8000"],
+    start("backend", python, ["-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", api.port || "8000", "--ws-max-size", "65536"],
       join(root, "backend"), { CUT_CORS_ORIGINS: `${editor},http://127.0.0.1:${port}` });
     started.push("backend");
   } else if (!(await originAllowed(editor))) {

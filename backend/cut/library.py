@@ -60,6 +60,20 @@ def roots() -> list[tuple[str, Path]]:
     return [(label, path) for label, path in found if path.is_dir()]
 
 
+def in_library(path: Path) -> bool:
+    """Is this file inside one of the library folders? Symlinks and `..` are resolved first.
+
+    CUT_IMPORT_ANYWHERE=1 turns the check off (development only).
+    """
+    if os.environ.get("CUT_IMPORT_ANYWHERE") == "1":
+        return True
+    try:
+        resolved = path.resolve()
+        return any(resolved.is_relative_to(root.resolve()) for _, root in roots())
+    except (OSError, ValueError):
+        return False
+
+
 def scan() -> list[dict]:
     """Every video in the library folders, newest first."""
     out: list[dict] = []

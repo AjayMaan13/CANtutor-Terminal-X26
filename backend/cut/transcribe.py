@@ -20,7 +20,7 @@ from typing import Any, Callable
 
 import httpx
 
-from . import config
+from . import config, guard
 
 log = logging.getLogger("cut.transcribe")
 
@@ -367,13 +367,20 @@ def available_providers() -> list[str]:
     return order
 
 
-def transcribe(audio: Path, progress: Progress | None = None) -> tuple[list[dict], str]:
+PAID_PROVIDERS = {"backboard", "openai"}
+
+
+def transcribe(audio: Path, progress: Progress | None = None,
+               duration: float | None = None) -> tuple[list[dict], str]:
     """Returns (words, provider).
 
     Uses the local engine unless the user explicitly chose a cloud provider
     (CUT_TRANSCRIBER); a chosen cloud provider falls back to local, never the
     other way round. If a provider produced text but no timings, the text is
     spread over the speech to estimate them ("<provider>~").
+    A paid provider is skipped, not failed, once its spend limit is reached (see
+    guard.spend), so local whisper still gets a turn. `duration` is the clip
+    length in seconds; it is what the paid-minutes budget is charged.
     Raises TranscriptionError when nothing at all could be transcribed.
     """
     if config.TRANSCRIBER == "none":
@@ -385,6 +392,12 @@ def transcribe(audio: Path, progress: Progress | None = None) -> tuple[list[dict
     errors: list[str] = []
     text_only: tuple[str, str] | None = None
     for name in providers:
+        if name in PAID_PROVIDERS:
+            blocked = guard.spend("stt", (duration or 0) / 60)
+            if blocked:
+                log.warning("skipping %s: %s", name, blocked)
+                errors.append(f"{name}: skipped, {blocked} (see CUT_PAID_* in backend/.env)")
+                continue
         try:
             words = fns[name](audio, progress) if name == "local" and progress else fns[name](audio)
             log.info("transcribed %s words via %s", len(words), name)

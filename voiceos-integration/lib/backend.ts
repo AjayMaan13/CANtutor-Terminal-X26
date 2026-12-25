@@ -4,6 +4,12 @@ import type { Block } from "./glance.ts";
 
 export const API_URL = (process.env.CUT_API_URL || "http://localhost:8000").replace(/\/+$/, "");
 
+/** Sent on every request when the backend has CUT_API_TOKEN set (a password field in Configure). */
+export const authHeaders = (): Record<string, string> => {
+  const token = process.env.CUT_API_TOKEN?.trim();
+  return token ? { authorization: `Bearer ${token}` } : {};
+};
+
 export interface CommandResponse {
   ok: boolean;
   result?: Record<string, unknown>;
@@ -29,7 +35,7 @@ export async function runCommand(
   try {
     res = await fetch(`${API_URL}/api/cmd/${encodeURIComponent(name)}`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...authHeaders() },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(opts.timeoutMs ?? 8_000),
     });
@@ -49,6 +55,12 @@ export async function runCommand(
   } catch {
     throw new BackendError(`The Cut! backend returned an unreadable response (${res.status}).`, false);
   }
+  if (res.status === 401) {
+    throw new BackendError("The Cut! backend needs its API token. Paste it into Cut! in Configure.", true);
+  }
+  if (res.status === 429) {
+    throw new BackendError("The Cut! backend is rate limiting requests. Try again in a minute.", true);
+  }
   if (!res.ok || !data.ok) {
     // 4xx carries a sentence written for the user ("Open the Cut! editor and press play first.").
     throw new BackendError(data.error || `Cut! backend error ${res.status}.`, res.status < 500);
@@ -59,7 +71,7 @@ export async function runCommand(
 export function postQuietly(path: string, body: unknown, timeoutMs = 2_000): void {
   fetch(`${API_URL}${path}`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...authHeaders() },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(timeoutMs),
   }).catch(() => {});
@@ -85,7 +97,7 @@ export async function say(
   try {
     res = await fetch(`${API_URL}/api/say`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...authHeaders() },
       body: JSON.stringify({ text, source: opts.source ?? "tool", dry_run: !!opts.dryRun }),
       signal: AbortSignal.timeout(opts.timeoutMs ?? 8_000),
     });
@@ -131,7 +143,7 @@ export async function startSay(
   try {
     res = await fetch(`${API_URL}/api/say`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...authHeaders() },
       body: JSON.stringify({ text, source: opts.source ?? "tool", wait: false }),
       signal: AbortSignal.timeout(opts.timeoutMs ?? 8_000),
     });
@@ -153,7 +165,10 @@ export interface JobStatus {
 
 export async function getJob(id: string, timeoutMs = 4_000): Promise<JobStatus | null> {
   try {
-    const res = await fetch(`${API_URL}/api/jobs/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(timeoutMs) });
+    const res = await fetch(`${API_URL}/api/jobs/${encodeURIComponent(id)}`, {
+      headers: authHeaders(),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
     if (!res.ok) return null;
     return (await res.json()) as JobStatus;
   } catch {

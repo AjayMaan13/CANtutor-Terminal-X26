@@ -32,7 +32,7 @@ fi
 cleanup() { kill 0 2>/dev/null || true; }
 trap cleanup EXIT INT TERM
 
-(cd "$ROOT/backend" && "$VENV/bin/uvicorn" main:app --host 127.0.0.1 --port 8000) &
+(cd "$ROOT/backend" && "$VENV/bin/uvicorn" main:app --host 127.0.0.1 --port 8000 --ws-max-size 65536) &
 (cd "$ROOT/web" && npm run dev) &
 
 echo ""
