@@ -1,0 +1,20 @@
+# One worker per queued export, up to 4, and none when the queue is empty.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata: {name: worker, namespace: cut}
+spec:
+  scaleTargetRef: {name: worker}
+  minReplicaCount: 0
+  maxReplicaCount: 4
+  pollingInterval: 5
+  cooldownPeriod: 30
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown: {stabilizationWindowSeconds: 30}
+  triggers:
+    - type: redis
+      metadata:
+        address: redis.cut.svc.cluster.local:6379
+        listName: rq:queue:exports  # where RQ keeps the jobs nobody has taken yet
+        listLength: "1"
