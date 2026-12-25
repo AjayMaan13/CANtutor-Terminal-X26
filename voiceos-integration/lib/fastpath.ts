@@ -31,6 +31,8 @@ export function digitsFromWords(text: string): string {
 const TIME = String.raw`(?:the )?(\d+:\d{1,2}(?:\.\d+)?|\d+(?:\.\d+)? ?(?:minutes?|mins?)(?: (?:and )?\d+(?:\.\d+)?(?: ?(?:seconds?|secs?))?)?|\d+(?:\.\d+)?(?: ?(?:seconds?|secs?|s))?)(?: (?:second )?mark)?`;
 const ORIGINAL = String.raw`(?: (?:in|of) the (?:original|raw)(?: video| clip| take)?)?`;
 const timeline = (m: RegExpMatchArray) => (/(original|raw)/.test(m[0]) ? { timeline: "original" } : {});
+// verbs are literals from this file, never user input.
+// nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
 const at = (verbs: string) => new RegExp(`^(?:${verbs}) at ${TIME}${ORIGINAL}$`);
 
 type Rule = [RegExp, (m: RegExpMatchArray) => FastCommand];

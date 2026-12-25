@@ -143,6 +143,8 @@ def check_exposure() -> None:
             f"CUT_ALLOWED_HOSTS / CUT_CORS_ORIGINS allow {', '.join(remote)}, so anyone who can reach this API "
             "could use your Backboard credits and disk. Set CUT_API_TOKEN (>= 16 characters) in backend/.env, "
             "or remove those hosts. (CUT_ALLOW_INSECURE=1 overrides this; don't.)")
+    # Logs only whether a token is set, never its value.
+    # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure
     log.info("API token: %s", "required" if config.API_TOKEN else "off (local-only mode)")
 
 
