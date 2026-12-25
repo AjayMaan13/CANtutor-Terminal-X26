@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { API_URL, BackendError, type JobStatus, postQuietly, runCommand, startSay, waitForJob } from "./lib/backend.ts";
+import { API_URL, authHeaders, BackendError, type JobStatus, postQuietly, runCommand, startSay, waitForJob } from "./lib/backend.ts";
 import { isBrowserInFront, isWholeEditRequest, parseFastCommand } from "./lib/fastpath.ts";
 import { type Block, glanceResult, sanitizeCard } from "./lib/glance.ts";
 import { defineReminderActions, triggerReminder } from "./lib/reminders.ts";
@@ -320,7 +320,7 @@ const VIDEO_TALK = /\b(video|clip|recording|footage|short|shorts|tiktok|reel|ree
 async function agentContext(transcript: string, browserInFront: boolean) {
   if (!browserInFront && !VIDEO_TALK.test(transcript)) return {};
   try {
-    const res = await fetch(`${API_URL}/api/context`, { signal: AbortSignal.timeout(250) });
+    const res = await fetch(`${API_URL}/api/context`, { headers: authHeaders(), signal: AbortSignal.timeout(250) });
     const body = (await res.json()) as { context?: string };
     return body.context ? { additionalContext: body.context.slice(0, 600) } : {};
   } catch {

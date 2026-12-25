@@ -95,3 +95,47 @@ ALLOWED_HOSTS = [
 
 # Only these can be uploaded or imported, so the API can't be used to copy other files.
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi", ".mpg", ".mpeg", ".mts", ".3gp"}
+
+
+# --------------------------------------------------------------------------- abuse protection
+# Everything below is read at request time (see cut/guard.py), so it can be tuned in backend/.env.
+
+def _num(name: str, default: float) -> float:
+    try:
+        return float(os.environ.get(name, default))
+    except ValueError:
+        return float(default)
+
+
+# Optional shared secret. Required (>= 16 chars) as soon as the API is reachable from anywhere but
+# this machine, i.e. when CUT_ALLOWED_HOSTS or CUT_CORS_ORIGINS name a non-local host.
+API_TOKEN = os.environ.get("CUT_API_TOKEN", "").strip()
+ALLOW_INSECURE = os.environ.get("CUT_ALLOW_INSECURE") == "1"  # escape hatch; never use when exposed
+
+# Request limits.
+MAX_UPLOAD_MB = _num("CUT_MAX_UPLOAD_MB", 500)             # one uploaded clip
+MAX_BODY_KB = _num("CUT_MAX_BODY_KB", 256)                 # any other request body
+RATE_LIMIT_PER_MIN = int(_num("CUT_RATE_LIMIT_PER_MIN", 600))        # requests per client (media excluded)
+RATE_LIMIT_HEAVY_PER_MIN = int(_num("CUT_RATE_LIMIT_HEAVY_PER_MIN", 12))  # upload/import/export/download
+AUTH_FAILS_PER_MIN = int(_num("CUT_AUTH_FAILS_PER_MIN", 20))         # wrong tokens per client
+MAX_SOCKETS = int(_num("CUT_MAX_SOCKETS", 8))                        # open editor connections
+MAX_WS_MESSAGE_BYTES = 8192
+
+# Work limits.
+PROCESSING_SLOTS = int(_num("CUT_PROCESSING_SLOTS", 2))    # clips processed at once (ffmpeg, whisper)
+MAX_PENDING_JOBS = int(_num("CUT_MAX_PENDING_JOBS", 6))    # queued + running before new ones get a 429
+MIN_FREE_MB = int(_num("CUT_MIN_FREE_MB", 2000))           # refuse new clips below this much free disk
+
+# Spend limits for paid providers (Backboard, OpenAI). In memory: they reset when the backend restarts.
+# When a limit is hit Cut! falls back to local whisper / keyword matching instead of failing.
+PAID_STT_CALLS_PER_HOUR = int(_num("CUT_PAID_STT_CALLS_PER_HOUR", 10))
+PAID_STT_MINUTES_PER_DAY = _num("CUT_PAID_STT_MINUTES_PER_DAY", 120)
+PAID_STT_MAX_MINUTES_PER_CLIP = _num("CUT_PAID_STT_MAX_MINUTES_PER_CLIP", 30)
+PAID_LLM_CALLS_PER_HOUR = int(_num("CUT_PAID_LLM_CALLS_PER_HOUR", 120))
+PAID_MEMORY_WRITES_PER_HOUR = int(_num("CUT_PAID_MEMORY_WRITES_PER_HOUR", 60))
+MAX_LLM_CHARS = int(_num("CUT_MAX_LLM_CHARS", 24000))      # transcript text sent in one model call
+
+
+def secrets() -> list[str]:
+    """Values that must never appear in a response, log line or error message."""
+    return [v for v in (BACKBOARD_API_KEY, OPENAI_API_KEY, API_TOKEN) if len(v) >= 8]

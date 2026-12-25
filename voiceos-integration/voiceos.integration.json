@@ -61,6 +61,13 @@
       "placeholder": "http://localhost:8000"
     },
     {
+      "name": "CUT_API_TOKEN",
+      "title": "Cut! API token (optional)",
+      "description": "Only if the backend has CUT_API_TOKEN set in backend/.env. Leave empty for the normal local setup.",
+      "type": "password",
+      "required": false
+    },
+    {
       "name": "CUT_FAST_HOOK",
       "title": "Instant commands",
       "description": "Handle short commands (cut, zoom here, slow-mo, undo) directly from the transcript so the agent never runs. Fastest and most accurate timing.",

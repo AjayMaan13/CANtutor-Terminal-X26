@@ -38,6 +38,7 @@ def clip(tmp_path_factory) -> Path:
         "-map", "0:v", "-map", "[a]", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
         str(path),
     ], check=True)
+    os.environ["CUT_LIBRARY_DIRS"] = str(path.parent)  # /api/import only opens files from library folders
     return path
 
 
@@ -154,9 +155,12 @@ def test_editor_origin_is_allowed(client):
 def test_non_videos_are_never_copied(client, tmp_path):
     projects = lambda: set(TMP.glob("*/source.*"))  # noqa: E731
     before = projects()
-    for name in ("secret.txt", "secret", "fake.mp4"):
+    for name, expected in (("secret.txt", 400), ("secret", 400), ("fake.mp4", 403)):  # 403: outside the library
         (tmp_path / name).write_text("not a video")
-        assert client.post("/api/import", json={"path": str(tmp_path / name)}).status_code == 400, name
+        assert client.post("/api/import", json={"path": str(tmp_path / name)}).status_code == expected, name
+    # Inside a library folder it gets as far as being probed, and a fake video is still refused.
+    os.environ["CUT_LIBRARY_DIRS"] = str(tmp_path)
+    assert client.post("/api/import", json={"path": str(tmp_path / "fake.mp4")}).status_code == 400
     assert client.post("/api/upload", files={"file": ("a.txt", b"x")}).status_code == 400
     assert projects() == before
 

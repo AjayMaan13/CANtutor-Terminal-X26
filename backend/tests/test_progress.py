@@ -29,6 +29,7 @@ def clip(tmp_path_factory) -> Path:
 
 @pytest.fixture(scope="module")
 def client(clip):
+    os.environ["CUT_LIBRARY_DIRS"] = str(clip.parent)  # /api/import only opens files from library folders
     with TestClient(main.app, base_url="http://localhost") as c:
         assert c.post("/api/import", json={"path": str(clip)}).status_code == 200
         end = time.time() + 60

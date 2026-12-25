@@ -189,6 +189,31 @@ cd web && npx tsc --noEmit && npx next build
 - **Windows:** use `scripts\dev.ps1`. If ffmpeg isn't on PATH, `pip install static-ffmpeg` (the backend finds it automatically) or set `FFMPEG` / `FFPROBE` in `backend/.env`. Export buttons use Explorer instead of Finder. `make_sample.sh` is macOS-only (it uses `say`).
 - `tools/list` returns 38 tools: the 36 manifest tools plus the two hidden `voiceos_hook_*` hook tools.
 
+## Security and abuse protection
+
+The backend spends your Backboard credits, writes to disk and runs ffmpeg, so it treats every caller as untrusted. Code: `backend/cut/guard.py`, tests: `backend/tests/test_guard.py`.
+
+| Layer | What it does |
+| --- | --- |
+| Host + Origin allow-list | Other websites and DNS rebinding can't reach the API (HTTP or WebSocket). |
+| Rate limits | Per client, per minute: 600 requests, and 12 for uploads / imports / exports / URL downloads. Over the limit gets `429`. |
+| Size caps | 500 MB per upload, 256 KB for any other body, counted as bytes arrive so chunked requests can't dodge it. Uploads are streamed to disk. |
+| Import only from library folders | `/api/import` opens files only from Movies, Videos, Downloads, Desktop and `samples/` (override with `CUT_LIBRARY_DIRS`). |
+| Spend caps | Paid transcription: 10 calls/hour, 120 min/day, 30 min per clip. Model calls: 120/hour. Memory writes: 60/hour. Past a cap Cut! falls back to local whisper / keyword search instead of failing. |
+| Bounded work | At most 2 clips process at once and 6 wait; more gets `429`. Low disk space gets `507`. WebSockets: 8 at once, 8 KB per message. |
+| API token | Optional locally, **required** to expose the API (see below). |
+| Hygiene | API docs (`/docs`, `/openapi.json`) are off, keys and the token are scrubbed from errors and logs sent to the UI, `nosniff` and `no-store` headers. |
+
+All numbers are env vars; see the bottom of `backend/.env.example`.
+
+**Exposing the API** (tunnel, LAN, deploy): set `CUT_API_TOKEN` (16+ characters) in `backend/.env`, then add the hostnames to `CUT_ALLOWED_HOSTS` and the editor's origin to `CUT_CORS_ORIGINS`. The backend refuses to start with remote hosts and no token. Give the token to the web app as `NEXT_PUBLIC_CUT_API_TOKEN` in `web/.env.local`, and to VoiceOS in the integration's Configure screen (**Cut! API token**). Wrong tokens lock a client out for a minute.
+
+Limits to know about:
+
+- `NEXT_PUBLIC_*` values are readable in the browser, so a token in a public website protects nothing. A public deployment needs real user login in front of the API; the token suits a private setup (your own browser, a tunnel).
+- The token travels in the URL for `<video>` and WebSocket requests (browsers can't set headers there), so it can show up in access logs. Use HTTPS and rotate it if logs are shared.
+- Spend caps and rate limits live in memory and reset when the backend restarts. Set a spending limit in the Backboard dashboard as the real backstop.
+
 ## Notes
 
 - The official `@voiceos/integration-sdk` package isn't on the public npm registry, so the server speaks the documented wire protocol directly (`_voiceos_glance` cards, `voiceos_hook_*` tools with `payload_json`, `voiceos/reminders/trigger` + `voiceos/reminders/action`). If you have the SDK CLI, also run `bunx @voiceos/integration-sdk validate voiceos.integration.json`.

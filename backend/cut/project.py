@@ -51,7 +51,8 @@ class Project:
 
     # ------------------------------------------------------------------ creation
     @classmethod
-    def create(cls, filename: str, data: bytes | None = None, src_path: Path | None = None) -> "Project":
+    def create(cls, filename: str, data: bytes | None = None, src_path: Path | None = None,
+               fileobj=None) -> "Project":
         pid = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
         d = config.DATA_DIR / pid
         (d / "exports").mkdir(parents=True)
@@ -59,6 +60,9 @@ class Project:
         src = d / f"source{ext}"
         if data is not None:
             src.write_bytes(data)
+        elif fileobj is not None:  # stream it: clips can be large
+            with src.open("wb") as out:
+                shutil.copyfileobj(fileobj, out, 1024 * 1024)
         elif src_path is not None:
             shutil.copyfile(src_path, src)
         meta = {"id": pid, "filename": filename, "source": src.name, "created": time.time(),
