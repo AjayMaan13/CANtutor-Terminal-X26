@@ -1,0 +1,10 @@
+# Keys, recordings, models and local environments never go into the image.
+.env
+.env.*
+.venv
+data
+models
+tests
+quality
+**/__pycache__
+.pytest_cache

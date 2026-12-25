@@ -1,0 +1,79 @@
+# The backend, a Redis queue and export workers. See deploy/README.md.
+# Redis has no password and RQ jobs are Python pickles: keep it reachable only inside the cluster.
+apiVersion: v1
+kind: Namespace
+metadata: {name: cut}
+---
+# One disk that the API and the workers share. ReadWriteOnce is enough on a single node;
+# more nodes need a ReadWriteMany storage class.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: cut-data, namespace: cut}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 5Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: redis, namespace: cut}
+spec:
+  selector: {matchLabels: {app: redis}}
+  template:
+    metadata: {labels: {app: redis}}
+    spec:
+      containers:
+        - name: redis
+          image: redis:8-alpine
+          args: ["--save", "", "--appendonly", "no"]
+          ports: [{containerPort: 6379}]
+          readinessProbe: {exec: {command: ["redis-cli", "ping"]}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: redis, namespace: cut}
+spec:
+  selector: {app: redis}
+  ports: [{port: 6379}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: api, namespace: cut}
+spec:
+  selector: {matchLabels: {app: api}}
+  template:
+    metadata: {labels: {app: api}}
+    spec:
+      containers:
+        - name: api
+          image: cut-backend:local
+          imagePullPolicy: Never
+          env:
+            - {name: REDIS_URL, value: "redis://redis:6379/0"}
+            - {name: CUT_TRANSCRIBER, value: none}  # the image ships no speech model
+          ports: [{containerPort: 8000}]
+          readinessProbe:
+            httpGet: {path: /api/health, port: 8000, httpHeaders: [{name: Host, value: localhost}]}
+          volumeMounts: [{name: data, mountPath: /data}]
+      volumes: [{name: data, persistentVolumeClaim: {claimName: cut-data}}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: worker, namespace: cut}
+spec:
+  replicas: 0  # KEDA sets this from the queue length (deploy/keda.yaml)
+  selector: {matchLabels: {app: worker}}
+  template:
+    metadata: {labels: {app: worker}}
+    spec:
+      # On scale-down RQ finishes the export it is on before exiting; give it as long as a job may take.
+      terminationGracePeriodSeconds: 1900
+      containers:
+        - name: worker
+          image: cut-backend:local
+          imagePullPolicy: Never
+          command: ["rq", "worker", "--url", "redis://redis:6379/0", "exports"]
+          resources:
+            requests: {cpu: 500m, memory: 256Mi}
+            limits: {cpu: "1", memory: 1Gi}
+          volumeMounts: [{name: data, mountPath: /data}]
+      volumes: [{name: data, persistentVolumeClaim: {claimName: cut-data}}]
