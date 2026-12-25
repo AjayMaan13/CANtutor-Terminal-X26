@@ -66,6 +66,8 @@ def llm_choice(choice: str, backboard_key: str, openai_key: str) -> str:
 LLM = llm_choice(os.environ.get("CUT_LLM", "auto"), BACKBOARD_API_KEY, OPENAI_API_KEY)
 # Optional ISO 639-1 hint for footage transcription (blank = auto-detect).
 TRANSCRIBE_LANGUAGE = os.environ.get("CUT_LANGUAGE", "").strip()
+# Judge those held sounds with the trained classifier instead of decoding them (cut/filler_model.py).
+FILLER_CLASSIFIER = os.environ.get("CUT_FILLER_CLASSIFIER", "0") == "1"
 # Second look for hesitations the first pass folded into neighbouring words (cut/fillers.py).
 RECOVER_FILLERS = os.environ.get("CUT_RECOVER_FILLERS", "1").strip() not in ("0", "false", "no", "off")
 
@@ -138,8 +140,16 @@ MAX_LLM_CHARS = int(_num("CUT_MAX_LLM_CHARS", 24000))      # transcript text sen
 
 # Set to run exports in RQ workers (cut/jobs.py), e.g. redis://localhost:6379/0. Empty: export in this process.
 REDIS_URL = os.environ.get("REDIS_URL", "").strip()
+# Set to 1 to answer an unrecognised command with "Did you mean ...?" (cut/intent_fallback.py).
+INTENT_FALLBACK = os.environ.get("CUT_INTENT_FALLBACK", "0") == "1"
+# With a queue: split each export into this many pieces for workers to encode side by side, then join them.
+EXPORT_CHUNKS = max(1, int(_num("CUT_EXPORT_CHUNKS", 1)))
+# "h264_nvenc" encodes on an NVIDIA GPU (needs an ffmpeg built with it); anything else is the CPU encoder.
+VIDEO_ENCODER = "h264_nvenc" if os.environ.get("CUT_VIDEO_ENCODER", "").strip() == "h264_nvenc" else "libx264"
+# Set to search transcripts with Elasticsearch and a re-ranker (cut/search.py). Empty: keyword matching.
+ELASTICSEARCH_URL = os.environ.get("ELASTICSEARCH_URL", "").strip()
 
 
 def secrets() -> list[str]:
     """Values that must never appear in a response, log line or error message."""
-    return [v for v in (BACKBOARD_API_KEY, OPENAI_API_KEY, API_TOKEN, REDIS_URL) if len(v) >= 8]
+    return [v for v in (BACKBOARD_API_KEY, OPENAI_API_KEY, API_TOKEN, REDIS_URL, ELASTICSEARCH_URL) if len(v) >= 8]

@@ -8,17 +8,30 @@ Model output is untrusted: callers validate indices before using them.
 
 from __future__ import annotations
 
+import copy
+import hashlib
 import json
 import logging
 import re
+import threading
 import time
+from collections import OrderedDict
 
 import httpx
 
-from . import config, guard
+from . import config, guard, search
 from .timeline import norm_word
 
 log = logging.getLogger("cut.llm")
+
+CACHE_SIZE = 256
+_cache: OrderedDict[str, dict] = OrderedDict()  # the last answers, so asking again costs nothing
+_cache_lock = threading.Lock()
+
+
+def clear_cache() -> None:
+    with _cache_lock:
+        _cache.clear()
 
 STOP = set("a an the and or but so to of in on at for with is are was were be it this that i you we my our "
            "me your they them he she his her its about just really like um uh what where when how".split())
@@ -45,16 +58,35 @@ def _why(exc: Exception) -> str:
 def ask_json(system_prompt: str, content: str) -> dict | None:
     """One paid model call. None means "no answer": no key, over budget, or the provider failed.
 
+    The same question to the same model is answered from memory: no call, no budget spent. Only
+    answers are remembered, so a failed call is tried again next time.
+
     Callers then use their keyword/heuristic fallback, so a spent budget degrades quality, not function.
     """
     backboard = config.LLM == "backboard" and bool(config.BACKBOARD_API_KEY)
     if not (backboard or (config.LLM == "openai" and config.OPENAI_API_KEY)):
         return None
+    content = content[: config.MAX_LLM_CHARS]  # footage speech is untrusted and can be arbitrarily long
+    model = f"backboard:{config.BACKBOARD_MODEL}" if backboard else f"openai:{config.OPENAI_MODEL}"
+    key = hashlib.sha256("\0".join((model, system_prompt, content)).encode()).hexdigest()
+    with _cache_lock:
+        if key in _cache:
+            _cache.move_to_end(key)
+            return copy.deepcopy(_cache[key])
     blocked = guard.spend("llm")
     if blocked:
         log.warning("model call skipped: %s", blocked)
         return None
-    content = content[: config.MAX_LLM_CHARS]  # footage speech is untrusted and can be arbitrarily long
+    answer = _call_model(backboard, system_prompt, content)
+    if answer is not None:
+        with _cache_lock:
+            _cache[key] = copy.deepcopy(answer)
+            while len(_cache) > CACHE_SIZE:
+                _cache.popitem(last=False)
+    return answer
+
+
+def _call_model(backboard: bool, system_prompt: str, content: str) -> dict | None:
     if backboard:
         started = time.monotonic()
         try:
@@ -144,6 +176,11 @@ def find_sentence(query: str, sents: list[dict]) -> tuple[int | None, str]:
         idx = parsed.get("sentence")
         if isinstance(idx, int) and 0 <= idx < len(sents):
             return idx, "llm"
+    if config.ELASTICSEARCH_URL:
+        try:
+            return search.best(query, sents), "search"
+        except Exception as exc:
+            log.warning("search unavailable (%s); using the local matcher", type(exc).__name__)
     return keyword_sentence(query, sents), "keyword"
 
 

@@ -1,0 +1,5 @@
+# Optional: "Did you mean ...?" for commands Cut! does not recognise (cut/intent_fallback.py).
+# pip install -r requirements-rag.txt, then set CUT_INTENT_FALLBACK=1.
+langchain-chroma>=1,<2
+langchain-huggingface>=1,<2
+sentence-transformers>=5
