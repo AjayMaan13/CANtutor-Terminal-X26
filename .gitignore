@@ -37,3 +37,7 @@ backend/logs/
 .playwright/
 .skill-quarantine/
 skills-lock.json
+
+# Browser test output
+web/test-results/
+web/playwright-report/
