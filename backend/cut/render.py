@@ -257,7 +257,7 @@ def export(project, platform: str, tracker=None) -> dict:
         args += ["-map", "[ca]", "-c:a", "aac", "-b:a", "160k"]
     args += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-r", "30",
              "-t", f"{plan['out_duration']:.3f}", "-movflags", "+faststart",
-             "-progress", "pipe:1", "-nostats", "-f", "mp4", str(partial)]
+             "-progress", "pipe:1", "-stats_period", "0.1", "-nostats", "-f", "mp4", str(partial)]
 
     started = time.time()
     total = max(plan["out_duration"], 0.001)
