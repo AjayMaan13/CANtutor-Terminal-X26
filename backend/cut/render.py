@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import time
+import uuid
 from typing import Callable
 from pathlib import Path
 
@@ -199,7 +200,145 @@ def _run_ffmpeg(args: list[str], work: Path, on_progress: Callable[[float], obje
         raise MediaError(f"Export failed: {tail}")
 
 
-def export(project, platform: str, tracker=None) -> dict:
+def _video_args() -> list[str]:
+    if config.VIDEO_ENCODER == "h264_nvenc":
+        return ["-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", "21", "-b:v", "0", "-r", "30"]
+    return ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-r", "30"]
+
+
+def _encode_args(source: Path, pieces: list[dict], caption_list: Path | None, has_audio: bool,
+                 size: tuple[int, int, int, int], seek: float = 0.0) -> list[str]:
+    """ffmpeg inputs, filter graph and maps that turn `pieces` of the source into video (and audio).
+    `seek` skips to that source time first, so a later piece of a split export needn't decode what's before it."""
+    src_w, src_h, out_w, out_h = size
+    n = len(pieces)
+    graph = [f"[0:v]split={n}" + "".join(f"[vs{i}]" for i in range(n)) if n > 1 else "[0:v]null[vs0]"]
+    if has_audio:
+        graph.append(f"[0:a]asplit={n}" + "".join(f"[as{i}]" for i in range(n)) if n > 1 else "[0:a]anull[as0]")
+    for i, p in enumerate(pieces):
+        cw, ch, cx, cy = crop_box(src_w, src_h, out_w, out_h, p["zoom"])
+        a, b = p["src_start"] - seek, p["src_end"] - seek
+        graph.append(
+            f"[vs{i}]trim=start={a:.3f}:end={b:.3f},setpts=PTS-STARTPTS,"
+            f"crop={cw}:{ch}:{cx}:{cy},scale={out_w}:{out_h},setsar=1,"
+            f"setpts=PTS/{p['rate']:.4f},fps=30,format=yuv420p[v{i}]"
+        )
+        if has_audio:
+            # 8 ms fades at every join so cuts don't click. A join made only by splitting the export
+            # into parts isn't a cut, so it isn't faded.
+            length = (p["src_end"] - p["src_start"]) / p["rate"]
+            fades = ""
+            if length > 0.05 and p.get("fade_in", True):
+                fades += ",afade=t=in:st=0:d=0.008"
+            if length > 0.05 and p.get("fade_out", True):
+                fades += f",afade=t=out:st={max(0.0, length - 0.008):.3f}:d=0.008"
+            graph.append(
+                f"[as{i}]atrim=start={a:.3f}:end={b:.3f},asetpts=PTS-STARTPTS,"
+                f"{atempo_chain(p['rate'])}{fades},aresample=48000[a{i}]"
+            )
+    streams = "".join(f"[v{i}]" + (f"[a{i}]" if has_audio else "") for i in range(n))
+    graph.append(streams + f"concat=n={n}:v=1:a={1 if has_audio else 0}[cv]" + ("[ca]" if has_audio else ""))
+    if caption_list:
+        graph.append("[1:v]format=rgba[cap]")
+        graph.append("[cv][cap]overlay=0:0:eof_action=pass:format=auto,format=yuv420p[outv]")
+    else:
+        graph.append("[cv]null[outv]")
+
+    args = [config.FFMPEG, "-y", "-v", "error"] + (["-ss", f"{seek:.3f}"] if seek else []) + ["-i", str(source)]
+    if caption_list:
+        args += ["-f", "concat", "-safe", "0", "-i", str(caption_list)]
+    args += ["-filter_complex", ";".join(graph), "-map", "[outv]"]
+    if has_audio:
+        args += ["-map", "[ca]"]
+    return args
+
+
+PROGRESS_ARGS = ["-progress", "pipe:1", "-stats_period", "0.1", "-nostats"]
+
+
+def _length(piece: dict) -> float:
+    return (piece["src_end"] - piece["src_start"]) / piece["rate"]
+
+
+def split_pieces(pieces: list[dict], parts: int) -> list[tuple[float, list[dict]]]:
+    """Share the plan's pieces into up to `parts` runs of similar output length, as (output start, pieces).
+    A long piece is split on a whole frame, so an export with few cuts still divides."""
+    target = max(2.0, sum(map(_length, pieces)) / max(1, parts))  # no slivers
+    out: list[tuple[float, list[dict]]] = []
+    current: list[dict] = []
+    offset = filled = 0.0
+
+    def close():
+        nonlocal current, offset, filled
+        if current:
+            out.append((round(offset, 6), current))
+            offset, filled, current = offset + filled, 0.0, []
+
+    for piece in pieces:
+        rest = dict(piece)
+        while len(out) < parts - 1 and filled + _length(rest) > target + 1.0:  # worth splitting
+            frames = round((target - filled) * 30)
+            if frames < 30:  # less than a second of room: start the next part with this piece
+                close()
+                continue
+            at = rest["src_start"] + frames / 30 * rest["rate"]
+            head = {**rest, "src_end": at, "fade_out": False}
+            current.append(head)
+            filled += _length(head)
+            rest = {**rest, "src_start": at, "fade_in": False}
+            close()
+        current.append(rest)
+        filled += _length(rest)
+        if filled >= target - 1e-6 and len(out) < parts - 1:
+            close()
+    close()
+    return out
+
+
+def render_chunk(spec: dict, tracker=None) -> None:
+    """Encode one part of an export. `spec` is plain data, so a worker on another machine can run it
+    (it needs the same project folder). Audio stays uncompressed, so parts join without gaps."""
+    work = Path(spec["work"])
+    work.mkdir(parents=True, exist_ok=True)
+    pieces, size = spec["pieces"], spec["size"]
+    length = sum(map(_length, pieces))
+    events = [{**e, "out_start": e["out_start"] - spec["offset"], "out_end": e["out_end"] - spec["offset"]}
+              for e in spec["captions"]
+              if e["out_end"] > spec["offset"] and e["out_start"] < spec["offset"] + length]
+    captions = build_caption_track(events, length, size[2], size[3], work)
+    seek = min(p["src_start"] for p in pieces)
+    args = _encode_args(Path(spec["source"]), pieces, captions, spec["has_audio"], size, seek)
+    args += (["-c:a", "pcm_s16le"] if spec["has_audio"] else []) + _video_args()
+    args += PROGRESS_ARGS + ["-f", "mov", spec["out"]]
+    _run_ffmpeg(args, work, lambda written: tracker and tracker.update(written / max(length, 0.001)))
+
+
+def _join(chunks: list[str], has_audio: bool, work: Path, partial: Path) -> None:
+    """Put the parts together: video is copied as it is, audio is encoded once over the whole length."""
+    listing = work / "parts.ffconcat"
+    listing.write_text("ffconcat version 1.0\n" + "".join(f"file '{Path(c).name}'\n" for c in chunks))
+    args = [config.FFMPEG, "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(listing), "-c:v", "copy"]
+    args += ["-c:a", "aac", "-b:a", "160k"] if has_audio else []
+    args += ["-movflags", "+faststart"] + PROGRESS_ARGS + ["-f", "mp4", str(partial)]
+    _run_ffmpeg(args, work, lambda written: None)
+
+
+def _render_here(specs: list[dict], tracker=None) -> None:
+    for i, spec in enumerate(specs):
+        render_chunk(spec, _PartTracker(tracker, i, len(specs)) if tracker else None)
+
+
+class _PartTracker:
+    def __init__(self, tracker, index: int, count: int):
+        self.tracker, self.index, self.count = tracker, index, count
+
+    def update(self, done: float | None = None, label: str | None = None) -> None:
+        self.tracker.update(None if done is None else (self.index + done) / self.count, label)
+
+
+def export(project, platform: str, tracker=None, chunks: int = 1, run_chunks=None) -> dict:
+    """Render the edit for a platform. With chunks > 1 it is encoded in parts, each handed to
+    `run_chunks(specs, tracker)` (default: one after another here), and joined."""
     if platform not in PLATFORMS:
         raise ValueError(f"Unknown platform '{platform}'. Use original, tiktok, reels, shorts or youtube.")
     meta, el = project.meta, project.editlist
@@ -214,55 +353,33 @@ def export(project, platform: str, tracker=None) -> dict:
     out_dir = project.dir / "exports"
     out_dir.mkdir(exist_ok=True)
     out_path = out_dir / export_name(meta.get("filename") or "video", platform, stamp)
-    partial = out_dir / f".{out_path.stem}.partial.mp4"  # never listed as an export until it's verified
-    work = project.dir / "render" / stamp
-
-    caption_list = build_caption_track(plan["captions"], plan["out_duration"], out_w, out_h, work)
-    pieces = plan["pieces"]
-    n = len(pieces)
+    token = uuid.uuid4().hex[:6]  # workers may render the same project in the same second
+    partial = out_dir / f".{out_path.stem}-{token}.partial.mp4"  # never listed as an export until it's verified
+    work = project.dir / "render" / f"{stamp}-{token}"
     has_audio = bool(meta.get("has_audio"))
-
-    graph = [f"[0:v]split={n}" + "".join(f"[vs{i}]" for i in range(n)) if n > 1 else "[0:v]null[vs0]"]
-    if has_audio:
-        graph.append(f"[0:a]asplit={n}" + "".join(f"[as{i}]" for i in range(n)) if n > 1 else "[0:a]anull[as0]")
-    for i, p in enumerate(pieces):
-        cw, ch, cx, cy = crop_box(src_w, src_h, out_w, out_h, p["zoom"])
-        graph.append(
-            f"[vs{i}]trim=start={p['src_start']:.3f}:end={p['src_end']:.3f},setpts=PTS-STARTPTS,"
-            f"crop={cw}:{ch}:{cx}:{cy},scale={out_w}:{out_h},setsar=1,"
-            f"setpts=PTS/{p['rate']:.4f},fps=30,format=yuv420p[v{i}]"
-        )
-        if has_audio:
-            # 8 ms fades at every join so cuts don't click.
-            length = (p["src_end"] - p["src_start"]) / p["rate"]
-            fades = (f",afade=t=in:st=0:d=0.008,afade=t=out:st={max(0.0, length - 0.008):.3f}:d=0.008"
-                     if length > 0.05 else "")
-            graph.append(
-                f"[as{i}]atrim=start={p['src_start']:.3f}:end={p['src_end']:.3f},asetpts=PTS-STARTPTS,"
-                f"{atempo_chain(p['rate'])}{fades},aresample=48000[a{i}]"
-            )
-    streams = "".join(f"[v{i}]" + (f"[a{i}]" if has_audio else "") for i in range(n))
-    graph.append(streams + f"concat=n={n}:v=1:a={1 if has_audio else 0}[cv]" + ("[ca]" if has_audio else ""))
-    if caption_list:
-        graph.append("[1:v]format=rgba[cap]")
-        graph.append("[cv][cap]overlay=0:0:eof_action=pass:format=auto,format=yuv420p[outv]")
-    else:
-        graph.append("[cv]null[outv]")
-
-    args = [config.FFMPEG, "-y", "-v", "error", "-i", str(project.source_path)]
-    if caption_list:
-        args += ["-f", "concat", "-safe", "0", "-i", str(caption_list)]
-    args += ["-filter_complex", ";".join(graph), "-map", "[outv]"]
-    if has_audio:
-        args += ["-map", "[ca]", "-c:a", "aac", "-b:a", "160k"]
-    args += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-r", "30",
-             "-t", f"{plan['out_duration']:.3f}", "-movflags", "+faststart",
-             "-progress", "pipe:1", "-stats_period", "0.1", "-nostats", "-f", "mp4", str(partial)]
+    size = (src_w, src_h, out_w, out_h)
 
     started = time.time()
     total = max(plan["out_duration"], 0.001)
     try:
-        _run_ffmpeg(args, work, lambda written: tracker and tracker.update(written / total))
+        parts = split_pieces(plan["pieces"], chunks) if chunks > 1 else []
+        if len(parts) > 1:
+            specs = [{"source": str(project.source_path), "pieces": pieces, "offset": offset,
+                      "captions": plan["captions"], "has_audio": has_audio, "size": size,
+                      "work": str(work / f"part{i:02d}"), "out": str(work / f"part{i:02d}.mov")}
+                     for i, (offset, pieces) in enumerate(parts)]
+            work.mkdir(parents=True, exist_ok=True)
+            (run_chunks or _render_here)(specs, tracker)
+            if tracker:
+                tracker.update(None, "Joining the parts")
+            _join([spec["out"] for spec in specs], has_audio, work, partial)
+        else:
+            caption_list = build_caption_track(plan["captions"], plan["out_duration"], out_w, out_h, work)
+            args = _encode_args(project.source_path, plan["pieces"], caption_list, has_audio, size)
+            args += (["-c:a", "aac", "-b:a", "160k"] if has_audio else []) + _video_args()
+            args += ["-t", f"{plan['out_duration']:.3f}", "-movflags", "+faststart"]
+            args += PROGRESS_ARGS + ["-f", "mp4", str(partial)]
+            _run_ffmpeg(args, work, lambda written: tracker and tracker.update(written / total))
         if tracker:
             tracker.update(None, "Checking the file")
         verified = verify_export(partial, plan["out_duration"], has_audio, out_w, out_h)

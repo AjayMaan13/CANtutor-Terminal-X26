@@ -261,8 +261,8 @@ def test_a_classifier_can_judge_held_sounds_instead_of_decoding_them():
     x = take()
     words = [{"text": "so", "start": 0.0, "end": 1.0}, {"text": "today", "start": 1.0, "end": 3.2}]
 
-    def decode(snippet):
-        raise AssertionError("the classifier should have been asked instead")
+    def decode(snippet):  # only asked where a filler starts, never whether the sound is one
+        return ""
     heard = []
     out, report = fillers.recover(x, words, decode, classify=lambda s: heard.append(s.size / SR) or True)
     assert heard == [pytest.approx(0.8, abs=0.1)] and len(report["found"]) == 1

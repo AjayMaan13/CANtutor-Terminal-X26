@@ -1,7 +1,8 @@
 """Is this held sound a hesitation? A small network on the speech model's own audio features.
 
 An optional replacement for asking Whisper to decode each held sound (CUT_FILLER_CLASSIFIER=1,
-base.en only). Trained and scored by ml/filler_classifier.py on synthesized speech, so how it does
+base.en only; finding where it starts
+still takes a decode). Trained and scored by ml/filler_classifier.py on synthesized speech, so how it does
 on real recordings has not been measured. Runs in numpy; training needs PyTorch, this doesn't.
 """
 from __future__ import annotations
