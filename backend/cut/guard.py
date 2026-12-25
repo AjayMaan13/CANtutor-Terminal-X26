@@ -143,6 +143,8 @@ def check_exposure() -> None:
             f"CUT_ALLOWED_HOSTS / CUT_CORS_ORIGINS allow {', '.join(remote)}, so anyone who can reach this API "
             "could use your Backboard credits and disk. Set CUT_API_TOKEN (>= 16 characters) in backend/.env, "
             "or remove those hosts. (CUT_ALLOW_INSECURE=1 overrides this; don't.)")
+    # Logs only whether a token is set, never its value.
+    # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure
     log.info("API token: %s", "required" if config.API_TOKEN else "off (local-only mode)")
 
 
@@ -177,6 +179,19 @@ def _supplied_token(headers: Headers, scope) -> str:
 
 def token_ok(supplied: str) -> bool:
     return bool(config.API_TOKEN) and hmac.compare_digest(supplied.encode(), config.API_TOKEN.encode())
+
+
+# For the editor this backend serves. Inline script and style are what Next's static export emits; the
+# microphone stays allowed for push-to-talk.
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": ("default-src 'self'; script-src 'self' 'unsafe-inline'; "
+                                "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+                                "media-src 'self' blob:; connect-src 'self'; object-src 'none'; "
+                                "base-uri 'self'; form-action 'self'; frame-ancestors 'none'"),
+    "Permissions-Policy": "camera=(), geolocation=(), payment=(), usb=()",
+}
 
 
 class _TooLarge(Exception):
@@ -249,7 +264,7 @@ class Guard:
             if message["type"] == "http.response.start":
                 started = True
                 out = MutableHeaders(scope=message)
-                out["X-Content-Type-Options"] = "nosniff"
+                out.update(SECURITY_HEADERS)
                 if path.startswith("/api/"):
                     out["Cache-Control"] = "no-store"
             await send(message)

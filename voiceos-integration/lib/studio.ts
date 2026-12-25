@@ -137,7 +137,7 @@ function start(name: "backend" | "web", cmd: string, args: string[], cwd: string
     stdio: ["ignore", log, log],
     windowsHide: true,
   });
-  child.on("error", (err) => console.error(`[cut] couldn't start ${name}:`, err.message));
+  child.on("error", (err) => console.error("[cut] couldn't start %s:", name, err.message));
   child.unref();
   if (child.pid) writeFileSync(STATE_FILE, JSON.stringify({ ...readPids(), [name]: child.pid }));
 }

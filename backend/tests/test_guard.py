@@ -216,3 +216,9 @@ def test_typed_exports_count_against_the_heavy_limit(client, monkeypatch):
     monkeypatch.setattr(config, "RATE_LIMIT_HEAVY_PER_MIN", 1)
     codes = [client.post("/api/say", json={"text": "export for tiktok"}).status_code for _ in range(2)]
     assert codes[1] == 429 and codes[0] != 429
+
+
+def test_responses_carry_security_headers(client):
+    headers = client.get("/api/health").headers
+    assert headers["x-frame-options"] == "DENY" and "frame-ancestors 'none'" in headers["content-security-policy"]
+    assert "microphone" not in headers["permissions-policy"]  # push-to-talk needs it
