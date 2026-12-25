@@ -65,6 +65,14 @@ def test_queued_export_returns_the_same_result_and_reports_progress(queue_url, p
     assert Path(info["path"]).is_file() and info["verified"]
 
 
+def test_a_queued_export_can_be_encoded_in_parts(queue_url, project, monkeypatch):
+    monkeypatch.setattr(config, "REDIS_URL", queue_url)
+    monkeypatch.setattr(config, "EXPORT_CHUNKS", 2)
+    with progress.Tracker(project.id, "export", "Exporting", cancellable=True) as tracker:
+        info = jobs.export(project, "original", tracker)
+    assert info["verified"] and info["duration"] == 4.0
+
+
 def test_queued_export_can_be_stopped(queue_url, project, monkeypatch):
     monkeypatch.setattr(config, "REDIS_URL", queue_url)
     before = set((project.dir / "exports").glob("*.mp4"))
