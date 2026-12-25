@@ -20,7 +20,7 @@ from typing import Any, Callable
 
 import httpx
 
-from . import config, guard
+from . import config, guard, transcript_cache
 
 log = logging.getLogger("cut.transcribe")
 
@@ -388,6 +388,14 @@ def transcribe(audio: Path, progress: Progress | None = None,
     providers = available_providers()
     if not providers:
         raise TranscriptionError("The local speech engine isn't installed. Run scripts/dev.ps1 (or dev.sh) once.")
+    cache_key = None
+    if config.REDIS_URL:  # the same audio, heard the same way, was maybe transcribed before
+        cache_key = transcript_cache.key(audio, providers[0], VERSION, config.LOCAL_WHISPER_MODEL,
+                                         config.TRANSCRIBE_LANGUAGE, config.RECOVER_FILLERS)
+        cached = transcript_cache.get(cache_key)
+        if cached:
+            log.info("transcript of %s words came from the cache", len(cached))
+            return cached, providers[0]
     fns = {"backboard": _backboard, "openai": _openai, "local": _local}
     errors: list[str] = []
     text_only: tuple[str, str] | None = None
@@ -401,6 +409,8 @@ def transcribe(audio: Path, progress: Progress | None = None,
         try:
             words = fns[name](audio, progress) if name == "local" and progress else fns[name](audio)
             log.info("transcribed %s words via %s", len(words), name)
+            if cache_key and words and name == providers[0]:  # a fallback's answer isn't kept
+                transcript_cache.put(cache_key, words)
             return words, name
         except NoTimings as exc:
             log.warning("%s returned no word timestamps; trying the next provider", name)
