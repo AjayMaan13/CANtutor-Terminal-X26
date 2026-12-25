@@ -181,6 +181,19 @@ def token_ok(supplied: str) -> bool:
     return bool(config.API_TOKEN) and hmac.compare_digest(supplied.encode(), config.API_TOKEN.encode())
 
 
+# For the editor this backend serves. Inline script and style are what Next's static export emits; the
+# microphone stays allowed for push-to-talk.
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": ("default-src 'self'; script-src 'self' 'unsafe-inline'; "
+                                "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+                                "media-src 'self' blob:; connect-src 'self'; object-src 'none'; "
+                                "base-uri 'self'; form-action 'self'; frame-ancestors 'none'"),
+    "Permissions-Policy": "camera=(), geolocation=(), payment=(), usb=()",
+}
+
+
 class _TooLarge(Exception):
     pass
 
@@ -251,7 +264,7 @@ class Guard:
             if message["type"] == "http.response.start":
                 started = True
                 out = MutableHeaders(scope=message)
-                out["X-Content-Type-Options"] = "nosniff"
+                out.update(SECURITY_HEADERS)
                 if path.startswith("/api/"):
                     out["Cache-Control"] = "no-store"
             await send(message)
