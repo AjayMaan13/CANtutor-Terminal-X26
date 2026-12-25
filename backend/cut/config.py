@@ -138,6 +138,10 @@ MAX_LLM_CHARS = int(_num("CUT_MAX_LLM_CHARS", 24000))      # transcript text sen
 
 # Set to run exports in RQ workers (cut/jobs.py), e.g. redis://localhost:6379/0. Empty: export in this process.
 REDIS_URL = os.environ.get("REDIS_URL", "").strip()
+# With a queue: split each export into this many pieces for workers to encode side by side, then join them.
+EXPORT_CHUNKS = max(1, int(_num("CUT_EXPORT_CHUNKS", 1)))
+# "h264_nvenc" encodes on an NVIDIA GPU (needs an ffmpeg built with it); anything else is the CPU encoder.
+VIDEO_ENCODER = "h264_nvenc" if os.environ.get("CUT_VIDEO_ENCODER", "").strip() == "h264_nvenc" else "libx264"
 
 
 def secrets() -> list[str]:
