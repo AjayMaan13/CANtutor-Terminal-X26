@@ -16,12 +16,87 @@ There are three ways to talk to it:
 
 All three go through one parser (`backend/cut/intent.py`), so they behave the same.
 
+## Architecture
+
+Three programs: the studio (`web/`), the backend (`backend/`) and, for voice from other apps, the VoiceOS server (`voiceos-integration/`). Solid arrows always happen. Dotted arrows are optional parts, listed under the diagram.
+
+```mermaid
+flowchart TB
+    typed["Typed command"] --> studio
+    mic["Studio mic"] --> studio
+    voiceos["VoiceOS"] --> mcp["voiceos-integration<br/>MCP server + transcript hook"]
+    studio["web: Next.js studio<br/>preview, transcript, history"]
+
+    studio <-->|"HTTP + WebSocket"| guard
+    mcp -->|HTTP| guard
+
+    subgraph backend["backend: FastAPI"]
+        guard["guard<br/>Host and Origin, rate limits,<br/>size and spend caps, token"]
+        speech["faster-whisper<br/>+ hesitation check"]
+        parser["intent.py<br/>rule parser"]
+        suggest["Did you mean?<br/>LangChain + Chroma"]
+        commands["commands<br/>edit list with undo"]
+        find["find a sentence<br/>model, search, keywords"]
+        plan["timeline compiler<br/>source-time plan"]
+        render["ffmpeg render<br/>+ ffprobe check"]
+    end
+
+    guard -->|"footage and mic audio"| speech
+    guard -->|text| parser
+    speech -->|"spoken command"| parser
+    speech -->|"transcript"| commands
+    guard -->|"tool calls"| commands
+    parser --> commands
+    parser -. "not understood" .-> suggest
+    commands --> find
+    commands --> plan
+    plan -->|"preview"| studio
+    plan -->|"export"| render
+
+    speech -.-> tcache[("Redis<br/>transcript cache")]
+    find -. "with a key" .-> llm["Backboard or OpenAI<br/>answers cached"]
+    find -.-> es[("Elasticsearch<br/>+ re-ranker")]
+    plan -. "with REDIS_URL" .-> queue[("Redis export queue")]
+    queue -.-> workers["RQ workers, same render code<br/>0 to 4 with KEDA on Kubernetes"]
 ```
-typed text ─┐
-studio mic ─┼─► POST /api/say ─► intent.parse ─► validated plan ─► commands (one undo step) ─► ffmpeg export ─► ffprobe check
-VoiceOS ────┘       (VoiceOS also has per-command tools: voiceos-integration/ → POST /api/cmd/<tool>)
-                                   backend/ (FastAPI) ◄── WebSocket ──► web/ (Next.js studio: preview, transcript, history)
-```
+
+| Optional part | Turn it on | Without it |
+|---|---|---|
+| "Did you mean …?" for unknown commands | `pip install -r requirements-rag.txt`, `CUT_INTENT_FALLBACK=1` | The reply says what wasn't understood |
+| Transcript search by meaning | `pip install -r requirements-search.txt`, Elasticsearch 9, `ELASTICSEARCH_URL` | Keyword matching |
+| Hesitation classifier (experimental, `base.en`) | `CUT_FILLER_CLASSIFIER=1` | Whisper decodes each held sound |
+| Transcript cache | `REDIS_URL` | The same clip is transcribed again |
+| Export queue | `REDIS_URL` and `rq worker … exports` | Exports run inside the backend |
+| Split export (for workers on several machines) | `CUT_EXPORT_CHUNKS` above 1, with the queue | One pass |
+| Autoscaled workers | [`deploy/README.md`](deploy/README.md) | Start workers yourself |
+
+Model answers are always cached (the last 256, in memory). See `backend/.env.example` for every setting.
+
+## Added after the hackathon
+
+Built in this fork in December 2026, after the Terminal X26 submission. Measured on an Apple M1 (8 cores, 8 GB). The timing and accuracy scripts are in [`bench/`](bench) and [`ml/`](ml).
+
+- Cut preview compilation on 1-hour, 1,000-edit timelines from 1.7 seconds to about 50 ms, by replacing repeated scans with bisect lookups in Python.
+- Raised transcript search NDCG@5 from 0.30 to 0.63 on 30 labelled queries, by replacing keyword matching with Elasticsearch retrieval and cross-encoder re-ranking.
+- Offered the right command for 36 of 45 unfamiliar phrasings, up from 1, by adding LangChain retrieval over a Chroma vector store behind a rule parser.
+- Raised hesitation-detection F1 from 0.70 to 0.80 on held sounds from unheard synthetic voices, by training a PyTorch classifier on Whisper encoder features.
+- Cut median upload-to-transcript time from 2.09 to 0.29 seconds on repeated clips, by caching transcripts in Redis by content hash, load-tested with k6.
+- Finished 8 queued exports 1.7x faster, 673 to 393 seconds, by autoscaling 1-CPU Redis queue workers from 0 to 4 on Kubernetes with KEDA.
+- Matched single-pass export quality above 35 dB PSNR across split renders, by encoding video parts on separate queue workers and joining them without re-encoding.
+- Cleared 13 Semgrep findings and 4 dependency advisories, 1 critical, by upgrading packages, fixing flagged code and adding security headers to the FastAPI backend.
+- Reduced 3 identical language-model requests to 1 provider call in tests, by adding a 256-entry LRU cache keyed on model, prompt and content.
+- Ran backend, voice-server, web and 3 Playwright browser checks on every pull request, by writing a 4-job GitHub Actions pipeline.
+- Added 28 pytest cases, taking the suite from 219 to 247, covering queued and split exports, both caches, search and command suggestions.
+
+**What these numbers don't show**
+
+- **Search and commands:** the test sentences and requests were written by one author, not collected from users. "Offered" means a suggestion the person still has to accept. 8 of 45 got a wrong one, and 3 of 10 impossible requests got one.
+- **Hesitations:** the F1 is for judging one held sound. End to end the app finds the same 48% of hesitations as before. All audio is synthesized, so the classifier is off by default.
+- **Transcript cache:** the test uploads 3 clips 30 times, so its 90% hit rate is built in.
+- **Kubernetes and split export:** the 1.7x is against a worker capped at 1 CPU. On one machine an uncapped ffmpeg already uses every core: a split export was slower (21.1 s against 14.5 s), and workers on separate machines haven't been tried.
+- **Security:** 2 of the 13 Semgrep findings were marked false positives, and one Pillow advisory has no fixed release.
+- **Model cache:** no paid calls were made, so no cost or latency saving was measured.
+- **Not run:** GPU encoding (`CUT_VIDEO_ENCODER=h264_nvenc`) has never run on a GPU.
 
 ## Repo layout
 
@@ -30,6 +105,9 @@ VoiceOS ────┘       (VoiceOS also has per-command tools: voiceos-integ
 | [`web/`](web) | Next.js: landing page (`/`) and studio (`/studio`). The preview is driven by the edit list (no re-render per edit), with a word-level transcript, timeline with cut seams, Edited/Original switch, history, command bar and local mic. |
 | [`backend/`](backend) | FastAPI: projects, edit list with undo/redo and history, local transcription, silence detection, the intent parser, ffmpeg export with ffprobe verification. |
 | [`voiceos-integration/`](voiceos-integration) | Optional VoiceOS integration: manifest and MCP server (`bun server.ts`), transcript hook, reminders, `verify.ts`, `validate.ts`, `install-voiceos.ts`. |
+| [`ml/`](ml) | Training and scoring for the hesitation classifier. |
+| [`bench/`](bench) | The scripts behind the measured numbers. |
+| [`deploy/`](deploy) | Kubernetes and KEDA manifests for the export workers. |
 | [`scripts/`](scripts) | `dev.ps1` / `dev.sh` start everything (and install or refresh packages and the speech model). |
 | [`DESIGN.md`](DESIGN.md) | The design system: tokens, the seam, voice states, keys, accessibility. |
 
@@ -181,7 +259,10 @@ cd voiceos-integration && bun test && bun verify.ts   # fast-path parser; MCP sm
 cd voiceos-integration && bun verify.ts --live        # same, against the running backend with a clip loaded
 cd voiceos-integration && bun validate.ts             # manifest rules from the VoiceOS manifest reference
 cd web && npx tsc --noEmit && npx next build
+cd web && CUT_PYTHON="$PWD/../backend/.venv/bin/python" npm run e2e   # browser tests; ports 8000 and 3000 must be free
 ```
+
+GitHub Actions runs the backend, VoiceOS, web and browser checks on every pull request.
 
 ## Platform notes
 
@@ -202,7 +283,7 @@ The backend spends your Backboard credits, writes to disk and runs ffmpeg, so it
 | Spend caps | Paid transcription: 10 calls/hour, 120 min/day, 30 min per clip. Model calls: 120/hour. Memory writes: 60/hour. Past a cap Cut! falls back to local whisper / keyword search instead of failing. |
 | Bounded work | At most 2 clips process at once and 6 wait; more gets `429`. Low disk space gets `507`. WebSockets: 8 at once, 8 KB per message. |
 | API token | Optional locally, **required** to expose the API (see below). |
-| Hygiene | API docs (`/docs`, `/openapi.json`) are off, keys and the token are scrubbed from errors and logs sent to the UI, `nosniff` and `no-store` headers. |
+| Hygiene | API docs (`/docs`, `/openapi.json`) are off, keys and the token are scrubbed from errors and logs sent to the UI, `nosniff`, `no-store`, a content security policy, frame blocking and a permissions policy. |
 
 All numbers are env vars; see the bottom of `backend/.env.example`.
 
@@ -219,6 +300,6 @@ Limits to know about:
 - The official `@voiceos/integration-sdk` package isn't on the public npm registry, so the server speaks the documented wire protocol directly (`_voiceos_glance` cards, `voiceos_hook_*` tools with `payload_json`, `voiceos/reminders/trigger` + `voiceos/reminders/action`). If you have the SDK CLI, also run `bunx @voiceos/integration-sdk validate voiceos.integration.json`.
 - The integration only acts on editing commands while a browser is frontmost. That check lives in the hook code (`isBrowserInFront` in `voiceos-integration/lib/fastpath.ts`), not in the manifest's `apps` list, because that list takes macOS bundle ids that never match on Windows (VoiceOS reports apps there as e.g. `brave`, `chrome.exe`). The manifest summary says so.
 - The backend only answers requests addressed to localhost, and from browsers only the editor on port 3000. Running the web app elsewhere? Set `CUT_CORS_ORIGINS` in `backend/.env`. Imports and uploads accept video files only.
-- By default nothing leaves your machine except the one-time model download. With a Backboard (or OpenAI) key, the transcript text of language requests and your editing commands (for the style memory) go to that provider; extracted audio goes only if you also set `CUT_TRANSCRIBER` to it. If you use VoiceOS, your spoken command is processed by VoiceOS, and video names and the open video's transcript are shared with its agent.
+- By default nothing leaves your machine except one-time model downloads. With a Backboard (or OpenAI) key, the transcript text of language requests and your editing commands (for the style memory) go to that provider; extracted audio goes only if you also set `CUT_TRANSCRIBER` to it. If you use VoiceOS, your spoken command is processed by VoiceOS, and video names and the open video's transcript are shared with its agent.
 
 Built for **Terminal X26** — *“Build a web app that integrates VoiceOS.”* MIT license.
