@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import time
+import uuid
 from typing import Callable
 from pathlib import Path
 
@@ -214,8 +215,9 @@ def export(project, platform: str, tracker=None) -> dict:
     out_dir = project.dir / "exports"
     out_dir.mkdir(exist_ok=True)
     out_path = out_dir / export_name(meta.get("filename") or "video", platform, stamp)
-    partial = out_dir / f".{out_path.stem}.partial.mp4"  # never listed as an export until it's verified
-    work = project.dir / "render" / stamp
+    token = uuid.uuid4().hex[:6]  # workers may render the same project in the same second
+    partial = out_dir / f".{out_path.stem}-{token}.partial.mp4"  # never listed as an export until it's verified
+    work = project.dir / "render" / f"{stamp}-{token}"
 
     caption_list = build_caption_track(plan["captions"], plan["out_duration"], out_w, out_h, work)
     pieces = plan["pieces"]
