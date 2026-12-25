@@ -1,0 +1,21 @@
+{
+  "audio": "synthetic (macOS say, slowed)",
+  "voices": 4,
+  "takes": 40,
+  "hesitations": 125,
+  "first_pass": {
+    "recall": 0.448,
+    "precision": 0.917,
+    "check_seconds": 0.0
+  },
+  "whisper_decode": {
+    "recall": 0.48,
+    "precision": 0.86,
+    "check_seconds": 37.0
+  },
+  "classifier": {
+    "recall": 0.48,
+    "precision": 0.885,
+    "check_seconds": 25.6
+  }
+}

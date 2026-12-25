@@ -1,0 +1,2 @@
+# Only for training (ml/filler_classifier.py); the app does not need it.
+torch>=2.9

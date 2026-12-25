@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from cut import fillers, pacing
+from cut import filler_model, fillers, pacing
 
 SR = 16000
 
@@ -255,3 +255,23 @@ def test_a_whisper_filler_that_fades_into_a_pause_keeps_its_whole_fade():
     out, report = fillers.recover(glued, words[:2] + [{"text": "Sam", "start": edges[2], "end": edges[2] + 0.5}],
                                   lambda s: "")
     assert next(w for w in out if w["text"] == "um,")["end"] == edges[2] and report["extended"] == 0
+
+
+def test_a_classifier_can_judge_held_sounds_instead_of_decoding_them():
+    x = take()
+    words = [{"text": "so", "start": 0.0, "end": 1.0}, {"text": "today", "start": 1.0, "end": 3.2}]
+
+    def decode(snippet):
+        raise AssertionError("the classifier should have been asked instead")
+    heard = []
+    out, report = fillers.recover(x, words, decode, classify=lambda s: heard.append(s.size / SR) or True)
+    assert heard == [pytest.approx(0.8, abs=0.1)] and len(report["found"]) == 1
+    out, report = fillers.recover(x, words, decode, classify=lambda s: False)
+    assert report["found"] == [] and out == words
+
+
+def test_the_shipped_classifier_weights_fit_the_network():
+    w = filler_model._weights()
+    width = w["mean"].shape[0]
+    assert w["w1"].shape == (w["b1"].shape[0], width) and w["w2"].shape == (1, w["b1"].shape[0])
+    assert np.isfinite(filler_model.score(np.zeros(width, np.float32)))

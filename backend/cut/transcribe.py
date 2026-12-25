@@ -291,7 +291,7 @@ def transcribe_samples(samples, progress: Progress | None = None,
     progress(done) is called as the model works through the audio (done = how far it has got);
     the hesitation check that follows can't be measured, so it reports done=None.
     """
-    from . import fillers
+    from . import filler_model, fillers
 
     model = local_model()
     duration = max(samples.size / 16000, 0.001)
@@ -312,7 +312,11 @@ def transcribe_samples(samples, progress: Progress | None = None,
     if recover and config.RECOVER_FILLERS and words:
         if progress:
             progress(None, "Checking for hesitations the first pass missed")
-        words, report = fillers.recover(samples, words, decode_snippet, decode_words=decode_words)
+        classify = None
+        if config.FILLER_CLASSIFIER and config.LOCAL_WHISPER_MODEL == filler_model.MODEL:
+            classify = lambda snippet: filler_model.is_hesitation(model, snippet)
+        words, report = fillers.recover(samples, words, decode_snippet, decode_words=decode_words,
+                                        classify=classify)
         if report.get("found"):
             log.info("recovered %s hesitation(s) the first pass merged into other words", len(report["found"]))
     return words, report

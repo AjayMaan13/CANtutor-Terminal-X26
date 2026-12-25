@@ -1,0 +1,20 @@
+{
+  "audio": "synthetic (macOS say, slowed)",
+  "train_sounds": 1577,
+  "test_sounds": 345,
+  "test_hesitations": 100,
+  "train_voices": 16,
+  "test_voices": 4,
+  "whisper_decode": {
+    "precision": 0.618,
+    "recall": 0.81,
+    "f1": 0.701,
+    "ms_per_sound": 766
+  },
+  "classifier": {
+    "precision": 0.8,
+    "recall": 0.8,
+    "f1": 0.8,
+    "ms_per_sound": 428
+  }
+}

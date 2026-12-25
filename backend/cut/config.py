@@ -66,6 +66,8 @@ def llm_choice(choice: str, backboard_key: str, openai_key: str) -> str:
 LLM = llm_choice(os.environ.get("CUT_LLM", "auto"), BACKBOARD_API_KEY, OPENAI_API_KEY)
 # Optional ISO 639-1 hint for footage transcription (blank = auto-detect).
 TRANSCRIBE_LANGUAGE = os.environ.get("CUT_LANGUAGE", "").strip()
+# Judge those held sounds with the trained classifier instead of decoding them (cut/filler_model.py).
+FILLER_CLASSIFIER = os.environ.get("CUT_FILLER_CLASSIFIER", "0") == "1"
 # Second look for hesitations the first pass folded into neighbouring words (cut/fillers.py).
 RECOVER_FILLERS = os.environ.get("CUT_RECOVER_FILLERS", "1").strip() not in ("0", "false", "no", "off")
 
