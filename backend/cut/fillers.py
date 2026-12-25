@@ -244,9 +244,11 @@ def _overlap(a: float, b: float, c: float, d: float) -> float:
 
 def recover(samples: np.ndarray, words: list[dict], decode: Callable[[np.ndarray], str],
             max_decodes: int = MAX_DECODES,
-            decode_words: Callable[[np.ndarray], list[tuple[str, float, float]]] | None = None
-            ) -> tuple[list[dict], dict]:
-    """Return words with recovered hesitations added (and cut-short ones lengthened), plus a report."""
+            decode_words: Callable[[np.ndarray], list[tuple[str, float, float]]] | None = None,
+            classify: Callable[[np.ndarray], bool] | None = None) -> tuple[list[dict], dict]:
+    """Return words with recovered hesitations added (and cut-short ones lengthened), plus a report.
+
+    `classify`, if given, decides whether a held sound is a hesitation instead of decoding it."""
     words = [dict(w) for w in words]
     report = {"held": 0, "decodes": 0, "extended": 0, "edge_checks": 0, "found": []}
     if samples.size < SR // 2:
@@ -270,19 +272,23 @@ def recover(samples: np.ndarray, words: list[dict], decode: Callable[[np.ndarray
         if report["decodes"] >= max_decodes:
             continue
         report["decodes"] += 1
-        text = decode(samples[int(a * SR): int(b * SR)])  # just the sound: padding lets the next word in
-        tokens = _tokens(text)
-        if not filler_only(text) and len(tokens) >= 2 and report["decodes"] < max_decodes and \
-                (is_filler(tokens[0]) != is_filler(tokens[-1])):
-            # "Um, a wh-": the hesitation ran straight into a word. Split where the sound
-            # changes and listen to the hesitation's side alone.
-            cut = split_point(feats[2], a, b)
-            if cut is not None:
-                a, b = (a, cut) if is_filler(tokens[0]) else (cut, b)
-                if b - a >= MIN_HOLD:
-                    report["decodes"] += 1
-                    text = decode(samples[int(a * SR): int(b * SR)])
-        if filler_only(text):
+        if classify is not None:
+            hesitation = classify(samples[int(a * SR): int(b * SR)])
+        else:
+            text = decode(samples[int(a * SR): int(b * SR)])  # just the sound: padding lets the next word in
+            tokens = _tokens(text)
+            if not filler_only(text) and len(tokens) >= 2 and report["decodes"] < max_decodes and \
+                    (is_filler(tokens[0]) != is_filler(tokens[-1])):
+                # "Um, a wh-": the hesitation ran straight into a word. Split where the sound
+                # changes and listen to the hesitation's side alone.
+                cut = split_point(feats[2], a, b)
+                if cut is not None:
+                    a, b = (a, cut) if is_filler(tokens[0]) else (cut, b)
+                    if b - a >= MIN_HOLD:
+                        report["decodes"] += 1
+                        text = decode(samples[int(a * SR): int(b * SR)])
+            hesitation = filler_only(text)
+        if hesitation:
             f = {"text": "uh,", "start": round(a, 3), "end": round(b, 3), "recovered": True, "held": [a, b]}
             found.append(f)
             spans.append(f)
