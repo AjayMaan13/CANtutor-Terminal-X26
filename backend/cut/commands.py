@@ -16,7 +16,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from . import config, llm, media, pacing, progress, render, style
+from . import config, jobs, llm, media, pacing, progress, render, style
 from .media import thumbnail_jpeg
 from .timeline import (compute_plan, is_filler, merge_ranges, out_to_src, sentence_at, sentences, snap_time,
                        src_to_out, word_at)
@@ -939,7 +939,7 @@ def export_cmd(project, args, ctx):
                 label = "Exporting" + ("" if platform == "original" else f" for {render.PLATFORMS[platform]['label']}") + \
                     (f" ({n} of {renders_needed})" if renders_needed > 1 else "")
                 with progress.Tracker(project.id, "export", label, cancellable=True) as tracker:
-                    info = render.export(project, platform, tracker)
+                    info = jobs.export(project, platform, tracker)
             by_aspect.setdefault(aspect, info)
             infos.append(info)
     except progress.Cancelled:
