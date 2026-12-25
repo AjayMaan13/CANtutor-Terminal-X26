@@ -138,8 +138,10 @@ MAX_LLM_CHARS = int(_num("CUT_MAX_LLM_CHARS", 24000))      # transcript text sen
 
 # Set to run exports in RQ workers (cut/jobs.py), e.g. redis://localhost:6379/0. Empty: export in this process.
 REDIS_URL = os.environ.get("REDIS_URL", "").strip()
+# Set to search transcripts with Elasticsearch and a re-ranker (cut/search.py). Empty: keyword matching.
+ELASTICSEARCH_URL = os.environ.get("ELASTICSEARCH_URL", "").strip()
 
 
 def secrets() -> list[str]:
     """Values that must never appear in a response, log line or error message."""
-    return [v for v in (BACKBOARD_API_KEY, OPENAI_API_KEY, API_TOKEN, REDIS_URL) if len(v) >= 8]
+    return [v for v in (BACKBOARD_API_KEY, OPENAI_API_KEY, API_TOKEN, REDIS_URL, ELASTICSEARCH_URL) if len(v) >= 8]

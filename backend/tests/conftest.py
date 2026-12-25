@@ -8,6 +8,7 @@ here. test_guard.py lowers them again, per test, to prove they work.
 import os
 
 os.environ["CUT_LLM"] = "local"
+os.environ["ELASTICSEARCH_URL"] = ""  # search tests turn it on themselves
 os.environ.setdefault("CUT_RATE_LIMIT_PER_MIN", "1000000")
 os.environ.setdefault("CUT_RATE_LIMIT_HEAVY_PER_MIN", "1000000")
 os.environ.setdefault("CUT_MIN_FREE_MB", "0")

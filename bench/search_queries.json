@@ -1,0 +1,264 @@
+{
+ "sentences": [
+  "Hey everyone, welcome back to the channel.",
+  "My name is Priya and I run a small bakery in town.",
+  "Today I want to show you how we make our sourdough bread.",
+  "Before we start, grab a pen because there are a few numbers to remember.",
+  "All you need is flour, water and salt.",
+  "The starter is the living part of the whole thing.",
+  "I feed mine every morning with equal parts flour and water.",
+  "If it smells like nail polish, it is hungry.",
+  "A healthy starter doubles in about six hours.",
+  "For one loaf I use five hundred grams of bread flour.",
+  "Then three hundred and fifty grams of water, slightly warm.",
+  "Mix them and leave the bowl alone for an hour.",
+  "Bakers call that rest autolyse.",
+  "After that we add the starter and ten grams of salt.",
+  "Squeeze it through your fingers until nothing is dry.",
+  "Now comes the folding.",
+  "Every thirty minutes, pull one side up and fold it over.",
+  "Do that four times around the bowl.",
+  "You will feel the dough get stronger and smoother.",
+  "Then it sits at room temperature until it has grown by half.",
+  "In summer that takes four hours, in winter it can take eight.",
+  "A warm spot near the oven speeds things up.",
+  "Watch the dough, not the clock.",
+  "Next, turn it out onto a floured table.",
+  "Shape it into a tight ball without squashing the bubbles.",
+  "Put it in a basket with the seam facing up.",
+  "Cover it and put it in the fridge overnight.",
+  "The cold slows the yeast and builds the sour flavour.",
+  "In the morning, heat your oven with a cast iron pot inside.",
+  "I set mine to two hundred and fifty degrees.",
+  "Be very careful, the pot will burn you through a thin towel.",
+  "Score the top with a razor so the bread can open.",
+  "Bake with the lid on for twenty minutes.",
+  "The trapped steam is what gives you a crackly crust.",
+  "Then take the lid off and bake twenty more.",
+  "It is done when it sounds hollow if you tap the bottom.",
+  "Please wait at least an hour before cutting it.",
+  "If you slice it hot, the middle turns gummy.",
+  "My first ten loaves were flat as pancakes.",
+  "I almost gave up and went back to buying bread.",
+  "What fixed it was simply waiting longer before baking.",
+  "We sell these for seven dollars at the Saturday market.",
+  "The ingredients cost us less than one dollar.",
+  "Most of the price is the time it takes.",
+  "Stale slices make wonderful toast or croutons.",
+  "Keep the loaf in a paper bag, never in plastic.",
+  "It also freezes well for up to a month.",
+  "If you enjoyed this, subscribe for more recipes.",
+  "Leave your questions in the comments and I will answer them.",
+  "Thanks for watching and happy baking."
+ ],
+ "queries": [
+  [
+   "where I introduce myself",
+   {
+    "1": 2,
+    "0": 1
+   }
+  ],
+  [
+   "what ingredients do you need",
+   {
+    "4": 2,
+    "9": 1
+   }
+  ],
+  [
+   "how often I feed the starter",
+   {
+    "6": 2,
+    "5": 1
+   }
+  ],
+  [
+   "how to tell the starter needs food",
+   {
+    "7": 2,
+    "6": 1
+   }
+  ],
+  [
+   "how much flour goes in",
+   {
+    "9": 2
+   }
+  ],
+  [
+   "the amount of water",
+   {
+    "10": 2,
+    "6": 1
+   }
+  ],
+  [
+   "the resting step and its name",
+   {
+    "12": 2,
+    "11": 1
+   }
+  ],
+  [
+   "when the salt goes in",
+   {
+    "13": 2
+   }
+  ],
+  [
+   "the stretch and fold part",
+   {
+    "16": 2,
+    "15": 1,
+    "17": 1
+   }
+  ],
+  [
+   "how long the first rise takes",
+   {
+    "20": 2,
+    "19": 1
+   }
+  ],
+  [
+   "advice about timing",
+   {
+    "22": 2,
+    "20": 1
+   }
+  ],
+  [
+   "forming the loaf",
+   {
+    "24": 2,
+    "23": 1,
+    "25": 1
+   }
+  ],
+  [
+   "refrigerating it",
+   {
+    "26": 2,
+    "27": 1
+   }
+  ],
+  [
+   "why it tastes sour",
+   {
+    "27": 2
+   }
+  ],
+  [
+   "the oven temperature",
+   {
+    "29": 2,
+    "28": 1
+   }
+  ],
+  [
+   "the safety warning",
+   {
+    "30": 2
+   }
+  ],
+  [
+   "cutting the top before baking",
+   {
+    "31": 2
+   }
+  ],
+  [
+   "what makes the crust crunchy",
+   {
+    "33": 2,
+    "32": 1
+   }
+  ],
+  [
+   "how to check it is cooked",
+   {
+    "35": 2,
+    "34": 1
+   }
+  ],
+  [
+   "why you shouldn't slice it warm",
+   {
+    "37": 2,
+    "36": 1
+   }
+  ],
+  [
+   "my early failures",
+   {
+    "38": 2,
+    "39": 1
+   }
+  ],
+  [
+   "what solved my problem",
+   {
+    "40": 2
+   }
+  ],
+  [
+   "the price we charge",
+   {
+    "41": 2,
+    "43": 1
+   }
+  ],
+  [
+   "how cheap it is to make",
+   {
+    "42": 2,
+    "43": 1
+   }
+  ],
+  [
+   "what to do with old bread",
+   {
+    "44": 2
+   }
+  ],
+  [
+   "storing it",
+   {
+    "45": 2,
+    "46": 1
+   }
+  ],
+  [
+   "can it be frozen",
+   {
+    "46": 2
+   }
+  ],
+  [
+   "asking people to subscribe",
+   {
+    "47": 2
+   }
+  ],
+  [
+   "where I ask for comments",
+   {
+    "48": 2
+   }
+  ],
+  [
+   "the goodbye",
+   {
+    "49": 2
+   }
+  ]
+ ],
+ "not_in_video": [
+  "the part about electric cars",
+  "where I talk about my dog",
+  "the football score",
+  "how to file taxes",
+  "the trip to Japan"
+ ]
+}
