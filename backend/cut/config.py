@@ -144,8 +144,10 @@ INTENT_FALLBACK = os.environ.get("CUT_INTENT_FALLBACK", "0") == "1"
 EXPORT_CHUNKS = max(1, int(_num("CUT_EXPORT_CHUNKS", 1)))
 # "h264_nvenc" encodes on an NVIDIA GPU (needs an ffmpeg built with it); anything else is the CPU encoder.
 VIDEO_ENCODER = "h264_nvenc" if os.environ.get("CUT_VIDEO_ENCODER", "").strip() == "h264_nvenc" else "libx264"
+# Set to search transcripts with Elasticsearch and a re-ranker (cut/search.py). Empty: keyword matching.
+ELASTICSEARCH_URL = os.environ.get("ELASTICSEARCH_URL", "").strip()
 
 
 def secrets() -> list[str]:
     """Values that must never appear in a response, log line or error message."""
-    return [v for v in (BACKBOARD_API_KEY, OPENAI_API_KEY, API_TOKEN, REDIS_URL) if len(v) >= 8]
+    return [v for v in (BACKBOARD_API_KEY, OPENAI_API_KEY, API_TOKEN, REDIS_URL, ELASTICSEARCH_URL) if len(v) >= 8]

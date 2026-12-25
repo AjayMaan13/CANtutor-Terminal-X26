@@ -1,0 +1,4 @@
+# Optional: better "find where I talk about ..." with Elasticsearch and a re-ranker (cut/search.py).
+# pip install -r requirements-search.txt, run Elasticsearch 9, then set ELASTICSEARCH_URL.
+elasticsearch>=9.2,<9.3
+sentence-transformers>=5

@@ -19,7 +19,7 @@ from collections import OrderedDict
 
 import httpx
 
-from . import config, guard
+from . import config, guard, search
 from .timeline import norm_word
 
 log = logging.getLogger("cut.llm")
@@ -176,6 +176,11 @@ def find_sentence(query: str, sents: list[dict]) -> tuple[int | None, str]:
         idx = parsed.get("sentence")
         if isinstance(idx, int) and 0 <= idx < len(sents):
             return idx, "llm"
+    if config.ELASTICSEARCH_URL:
+        try:
+            return search.best(query, sents), "search"
+        except Exception as exc:
+            log.warning("search unavailable (%s); using the local matcher", type(exc).__name__)
     return keyword_sentence(query, sents), "keyword"
 
 
